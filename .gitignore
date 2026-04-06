@@ -136,7 +136,6 @@ Desktop.ini
 # Packages
 *.egg
 *.egg-info
-dist
 build
 eggs
 parts
@@ -173,6 +172,7 @@ _xmsgs
 /hdl/*.err
 /hdl/iseconfig
 /hdl/_pace.ucf
+/hdl/*_html
 
 #EAGLE CAD
 /pcb/*.lck

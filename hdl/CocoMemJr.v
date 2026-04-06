@@ -42,6 +42,8 @@ module CocoMemJr(
 					 );
 
 
+//`define BANKER
+
 wire ce_fxxx;
 wire ce_ffxx;
 wire ce_fexx;
@@ -56,8 +58,10 @@ wire we_dat_h;
 
 wire flag_mmu_enabled;
 wire flag_crm_enabled;
+`ifdef BANKER
 wire [3:0]cfg_mem;
 wire [2:0]cfg_vdg;
+`endif
 wire dat_task_active; 						// 1 bit of task register for now.
 
 reg [20:13]address_out;
@@ -83,8 +87,10 @@ assign ce_dat =                        ce_ffxx & (address_cpu[7:4] == 4'ha);
 //if CRM enabled, and ffex
 assign ce_crm =                        flag_crm_enabled & ce_fexx;
 
+`ifdef BANKER
 assign ce_ffcx = 								ce_ffxx & (address_cpu[7:4] == 4'hc);
 assign ce_ffdx = 								ce_ffxx & (address_cpu[7:4] == 4'hd);
+`endif
 
 /*
 	There's a nuance here. If we're using internal memory, the simple approach
@@ -151,8 +157,10 @@ register #(.WIDTH(1))                  reg_mmu(e, !_reset, !r_w_cpu & ce_init0, 
 register #(.WIDTH(1))                  reg_crm(e, !_reset, !r_w_cpu & ce_init0, data_cpu[3], flag_crm_enabled);
 register #(.WIDTH(1))                  reg_dat_task_lo(e, !_reset, !r_w_cpu & ce_init1, data_cpu[0], dat_task_active);
 
+`ifdef BANKER
 register #(.WIDTH(4))                  reg_FFCX(!e, !_reset, r_w_cpu & ce_ffcx, address_cpu[3:0], cfg_mem);
 register #(.WIDTH(3))                  reg_FFDX(!e, !_reset, r_w_cpu & ce_ffdx, address_cpu[2:0], cfg_vdg);
+`endif
 
 // data for CPU
 always @(*)
@@ -174,7 +182,7 @@ end
 // address for DAT
 always @(*)
 begin
-   if(ce_dat)                   // DAT register access
+   if(ce_dat)                   						// DAT register access
       address_dat_out = address_cpu[3:0];
    else                                         // DAT MMU usage
       address_dat_out = {dat_task_active, address_cpu[15:13]};
@@ -196,16 +204,16 @@ end
 	16,17,18, which translates 38-3f into 00-07. Then, we can simply check for
 	bank = 0 to denote motherboard memory. 
 		
-	If the CRM bit is on, pin the bank to 3f (translated to 07).
+	If the CRM bit is on and ce_fexx, pin the bank to 3f (translated to 07).
 	
-	If the virtual address lies in ffxx, do the same (this code can be 
-	compbined with the above as an optimization
+	If the virtual address lies in ffxx, do the same.
  */
 
 always @(*)
 begin
 	if(!flag_mmu_enabled) // Banker Board config
 	begin
+`ifdef BANKER	
 		if(e)
 		begin
 			if(address_cpu[15])
@@ -225,13 +233,14 @@ begin
 		begin
 			address_out[20:13] = { 2'b0, cfg_vdg[2:0], address_cpu[15:13]};
 		end
+`else
+	address_out[20:13] = {5'b0, address_cpu[15:13]};
+`endif
 	end
 	else // MMU enabled
 	begin
-		if (ce_crm)
+		if (ce_crm | ce_ffxx)
 			address_out[20:13] = 8'h07;  	// inversion of 3f
- 		else if(ce_ffxx)         			// if we're in MMU and asking for IO page, go direct
-			address_out[20:13] = {5'b0,address_cpu[15:13]};
 		else                             // otherwise, pass through upper 3 bits.
 			address_out[20:13] = {data_dat[7:6], !data_dat[5], !data_dat[4], !data_dat[3], data_dat[2:0]};  // invert bits 3,4,5
 	end
